@@ -1,0 +1,6 @@
+# Never commit real credentials.
+.env
+*.env
+responses/
+__pycache__/
+*.pyc

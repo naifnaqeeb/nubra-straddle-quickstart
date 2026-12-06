@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>First REST call prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+/* VOICE: calm engineering reference, precise, no hype.
+   IDEA: a datasheet for one job: credentials in, first market-data call out.
+   PICTURE: a four-stage rail (credentials, log in, first call, read response) plus a live straddle checker.
+   COLOUR and TYPE: cobalt title strip, white, black, pale cobalt zones; Space Grotesk titles, Inter body, JetBrains Mono code.
+   LAYOUT: narrow strip, then exact panels on one grid; checker gets the widest panel. */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0a0d18);--ink:light-dark(#0d1020,#e8ebf7);--mute:light-dark(#4a5170,#a3aac6);--zone:light-dark(#eef2ff,#121833);--line:light-dark(#cdd5f5,#26305a);--cob:#1240e0;--cobink:light-dark(#1240e0,#8ea6ff);--warn:light-dark(#fff4d6,#2b2410);--warnline:light-dark(#d9a400,#8a6b10);--code:light-dark(#f6f8ff,#0f1430)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+pre code{background:none;padding:0;border-radius:0}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.1;text-wrap:balance;margin:0}
+h2{font-size:clamp(24px,3vw,32px);margin-bottom:12px}h3{font-size:18px;margin:18px 0 6px}
+p{max-width:70ch;margin:8px 0}a{color:var(--cobink)}
+code,pre{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:13.5px}
+code{background:var(--zone);padding:1px 5px;border-radius:4px;overflow-wrap:anywhere}
+.wrap{max-width:1240px;margin:0 auto;padding:0 max(5vw,16px)}
+.band{padding:clamp(28px,4vw,56px) 0;border-top:1px solid var(--line)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.strip{background:var(--cob);color:#fff;padding:12px 0;font-size:14px}
+.strip strong{font-weight:600}
+.top{padding:clamp(28px,4vw,52px) 0 clamp(20px,3vw,36px)}
+.top h1{font-size:clamp(32px,5vw,52px);margin-bottom:12px}
+.top .lede{font-size:17px;color:var(--mute);max-width:62ch}
+.rail{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;margin-top:28px;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.rail a{display:block;padding:16px 18px;text-decoration:none;color:var(--ink);background:var(--zone);border-right:1px solid var(--line);transition:background .2s}
+.rail a:last-child{border-right:0}.rail a:hover,.rail a:focus-visible{background:light-dark(#dfe6ff,#1a2350);outline:none}
+.rail .n{font-family:"Space Grotesk",Inter,system-ui,sans-serif;font-weight:700;color:var(--cobink);font-size:28px;display:block}
+.rail .t{font-weight:600}.rail .d{display:block;color:var(--mute);font-size:14px}
+@media(max-width:760px){.rail{grid-template-columns:1fr 1fr}.rail a:nth-child(2){border-right:0}.rail a:nth-child(-n+2){border-bottom:1px solid var(--line)}}
+@media(max-width:420px){.rail{grid-template-columns:1fr}.rail a{border-right:0;border-bottom:1px solid var(--line)}}
+</style>
+<div class="strip"><div class="wrap"><strong>Prototype, not official Nubra documentation.</strong> Built by Naif Naqeeb for the Nubra API Product Intern assessment, as the Part 3 proposal: a single "Your first REST call" page. Based on Nubra's REST API v3 docs as of 3 Dec 2026.</div></div>
+<header class="wrap top">
+<h1>Your first REST call</h1>
+<p class="lede">From new API access to a successful market-data response on UAT, on one page: get your credentials, log in, request the NIFTY option chain, and read the result.</p>
+<nav class="rail" aria-label="Steps">
+<a href="#before"><span class="n">0</span><span class="t">Before you start</span><span class="d">Credentials and base URL</span></a>
+<a href="#login"><span class="n">1</span><span class="t">Log in</span><span class="d">Four calls to a session token</span></a>
+<a href="#call"><span class="n">2</span><span class="t">Make your first call</span><span class="d">GET the option chain</span></a>
+<a href="#read"><span class="n">3</span><span class="t">Read the response</span><span class="d">ATM strike and straddle</span></a>
+</nav>
+</header>
+
+<style>
+table{border-collapse:collapse;width:100%;margin:10px 0 16px;font-size:15px}
+th,td{border-bottom:1px solid var(--line);padding:9px 10px;text-align:left;vertical-align:top}
+th{font-family:"Space Grotesk",Inter,system-ui,sans-serif;font-weight:600;background:var(--zone)}
+td.num{text-align:right;white-space:nowrap}
+.note{background:var(--warn);border-left:4px solid var(--warnline);padding:12px 16px;border-radius:6px;margin:14px 0;max-width:80ch}
+.note strong{display:block;margin-bottom:2px}
+.cols{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px}
+@media(max-width:820px){.cols{grid-template-columns:1fr}}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;font-weight:600}.stack td:empty{display:none}}
+</style>
+<section class="band" id="before"><div class="wrap">
+<h2>0 · Before you start</h2>
+<div class="cols">
+<div>
+<p>Every market-data request carries two headers. You get both from the login in step 1.</p>
+<table class="stack"><thead><tr><th>You need</th><th>What it is</th><th>Sent as</th></tr></thead><tbody>
+<tr><td><code>session_token</code></td><td>Returned by the last login call, <code>POST /verifypin</code></td><td><code>Authorization: Bearer &lt;session_token&gt;</code></td></tr>
+<tr><td><code>x-device-id</code></td><td>A device identifier you choose when you log in (for example <code>TS123</code>) and reuse on every call</td><td><code>x-device-id: &lt;device_id&gt;</code></td></tr>
+</tbody></table>
+</div>
+<div>
+<p>Use the base URL for the environment your account is mapped to. Validate on UAT first.</p>
+<table class="stack"><thead><tr><th>Environment</th><th>Base URL</th></tr></thead><tbody>
+<tr><td>UAT (sandbox)</td><td><code>https://uatapi.nubra.io</code></td></tr>
+<tr><td>Production</td><td><code>https://api.nubra.io</code></td></tr>
+</tbody></table>
+<div class="note"><strong>Confirm <code>client_id</code> with Nubra first.</strong>The REST v3 overview says all REST requests require an API key (<code>client_id</code>), but no login or data example shows how to send it. On the real page, this box would show exactly where it goes, once Nubra confirms it.</div>
+</div>
+</div>
+</div></section>
+
+<style>
+.steps{display:grid;gap:18px;counter-reset:s}
+.step{border:1px solid var(--line);border-radius:10px;padding:16px 18px;background:var(--bg)}
+.step h3{margin-top:0}.step .meta{color:var(--mute);font-size:14px;margin:2px 0 8px}
+.save{display:inline-block;background:var(--zone);border-radius:6px;padding:4px 10px;font-size:14px;margin-top:8px}
+.codebox{position:relative;margin:8px 0}
+pre{background:var(--code);border:1px solid var(--line);border-radius:8px;padding:14px 16px;margin:0;overflow-x:auto;line-height:1.5}
+.copy{position:absolute;top:8px;right:8px;font:500 13px Inter,sans-serif;min-height:32px;padding:4px 12px;border-radius:6px;border:1px solid var(--line);background:var(--bg);color:var(--ink);cursor:pointer}
+.copy:focus-visible{outline:2px solid var(--cob);outline-offset:2px}
+</style>
+<section class="band" id="login"><div class="wrap">
+<h2>1 · Log in</h2>
+<p>Four calls turn your phone number, an OTP and your MPIN into a <code>session_token</code>. Someone must be present to read the OTP sent to the registered mobile. Choose one <code>x-device-id</code> now and use it from step 1.3 onwards. Every request body below is valid JSON.</p>
+<div class="steps">
+<div class="step"><h3>1.1 Start the login</h3><p class="meta"><code>POST /sendphoneotp</code></p>
+<div class="codebox"><pre><code>curl --location 'https://uatapi.nubra.io/sendphoneotp' \
+--header 'Content-Type: application/json' \
+--data '{
+  "phone": "&lt;your registered mobile number&gt;",
+  "skip_totp": false
+}'</code></pre></div>
+<span class="save">Save from the response: <code>temp_token</code></span></div>
+
+<div class="step"><h3>1.2 Send the OTP</h3><p class="meta"><code>POST /sendphoneotp</code> with <code>x-temp-token</code></p>
+<div class="codebox"><pre><code>curl --location 'https://uatapi.nubra.io/sendphoneotp' \
+--header 'x-temp-token: &lt;temp_token from 1.1&gt;' \
+--header 'Content-Type: application/json' \
+--data '{
+  "phone": "&lt;your registered mobile number&gt;"
+}'</code></pre></div>
+<span class="save">Save from the response: the new <code>temp_token</code></span>
+<p class="meta">Steps 1.1 and 1.2 call the same endpoint, as the current docs show. The real page would explain the difference once Nubra confirms it.</p></div>
+
+<div class="step"><h3>1.3 Verify the OTP</h3><p class="meta"><code>POST /verifyphoneotp</code></p>
+<div class="codebox"><pre><code>curl --location 'https://uatapi.nubra.io/verifyphoneotp' \
+--header 'x-temp-token: &lt;temp_token from 1.2&gt;' \
+--header 'x-device-id: &lt;your device id&gt;' \
+--header 'Content-Type: application/json' \
+--data '{
+  "phone": "&lt;your registered mobile number&gt;",
+  "otp": "&lt;OTP sent to your mobile&gt;"
+}'</code></pre></div>
+<span class="save">Save from the response: <code>auth_token</code></span></div>
+
+<div class="step"><h3>1.4 Verify your MPIN</h3><p class="meta"><code>POST /verifypin</code>, with the same <code>x-device-id</code> and no <code>x-temp-token</code></p>
+<div class="codebox"><pre><code>curl --location 'https://uatapi.nubra.io/verifypin' \
+--header 'x-device-id: &lt;your device id&gt;' \
+--header 'Content-Type: application/json' \
+--header 'Authorization: Bearer &lt;auth_token from 1.3&gt;' \
+--data '{
+  "pin": "&lt;your MPIN&gt;"
+}'</code></pre></div>
+<span class="save">Save from the response: <code>session_token</code>, used for every call from here</span>
+<p class="meta">If static IP access is enabled on your account, the docs say to call Static IP Validation after login.</p></div>
+</div>
+</div></section>
+
+<section class="band" id="call"><div class="wrap">
+<h2>2 · Make your first call</h2>
+<p>Request the NIFTY option chain. Pass the underlying symbol in the path, and pass <code>exchange</code> explicitly, even for NSE.</p>
+<div class="codebox"><pre><code>curl --location 'https://uatapi.nubra.io/optionchains/NIFTY?exchange=NSE&amp;expiry=&lt;YYYYMMDD&gt;' \
+--header 'Authorization: Bearer &lt;session_token&gt;' \
+--header 'x-device-id: &lt;your device id&gt;'</code></pre></div>
+<div class="note"><strong>Expiry: confirm the method with Nubra.</strong>The docs don't yet say how to find the nearest expiry, what the API returns when <code>expiry</code> is left out, or whether <code>chain.all_expiries</code> is always sorted. On the real page, this box would give Nubra's confirmed method.</div>
+<p>A <code>2xx</code> response here is your first successful market-data call.</p>
+</div></section>
+
+<style>
+.chk{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:24px;align-items:start}
+@media(max-width:860px){.chk{grid-template-columns:1fr}}
+textarea{width:100%;min-height:220px;font:14px/1.45 "JetBrains Mono",monospace;padding:12px;border-radius:8px;border:1px solid var(--line);background:var(--code);color:var(--ink);resize:vertical}
+textarea:focus-visible,.btn:focus-visible{outline:2px solid var(--cob);outline-offset:2px}
+.btns{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0}
+.btn{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--cob);font:600 15px Inter,sans-serif;cursor:pointer;background:var(--cob);color:#fff}
+.btn.ghost{background:transparent;color:var(--cobink)}
+.result{border:1px solid var(--line);border-radius:10px;padding:18px;background:var(--zone)}
+.big{font-family:"Space Grotesk",Inter,system-ui,sans-serif;font-weight:700;font-size:clamp(36px,6vw,52px);line-height:1;color:var(--cobink);margin:4px 0 2px}
+.lbl{color:var(--mute);font-size:14px}
+.rows{margin-top:14px;display:grid;gap:6px}
+.rows div{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding-top:6px;font-size:15px}
+.rows span:last-child{font-family:"JetBrains Mono",ui-monospace,monospace;white-space:nowrap;text-align:right}
+.err{color:light-dark(#b00020,#ff8a9a);font-weight:500}
+.small{font-size:13px;color:var(--mute)}
+</style>
+<section class="band" id="read"><div class="wrap">
+<h2>3 · Read the response</h2>
+<div class="cols">
+<div>
+<p>The chain is under <code>chain</code>. Use the short field names the API actually returns:</p>
+<table class="stack"><thead><tr><th>Field</th><th>Meaning</th></tr></thead><tbody>
+<tr><td><code>chain.cp</code></td><td>Current price of NIFTY</td></tr>
+<tr><td><code>chain.atm</code></td><td>At-the-money strike</td></tr>
+<tr><td><code>chain.ce[]</code> / <code>chain.pe[]</code></td><td>Calls / puts, one row per strike</td></tr>
+<tr><td><code>…[].sp</code></td><td>Strike price of the row</td></tr>
+<tr><td><code>…[].ltp</code></td><td>Last traded price of the option</td></tr>
+<tr><td><code>…[].ts</code></td><td>Time of the row's data (appears to be nanoseconds since epoch)</td></tr>
+</tbody></table>
+</div>
+<div>
+<p><strong>To get the ATM straddle:</strong> take <code>chain.atm</code>, find the row in <code>ce[]</code> and the row in <code>pe[]</code> whose <code>sp</code> equals it, and add their <code>ltp</code> values.</p>
+<div class="note"><strong>Units: confirm with Nubra.</strong>In the response I examined, prices and strikes were integers 100× the display value. Option prices (<code>ltp</code>) are rupees, and NIFTY's level and strikes (<code>cp</code>, <code>sp</code>, <code>atm</code>) are index points. This is inferred and not yet documented for this endpoint. On the real page, this box would state Nubra's confirmed units.</div>
+</div>
+</div>
+
+<h3 id="check">Check your result</h3>
+<p>Paste your option chain response to see the ATM strike and straddle, worked out the same way. Everything runs in your browser; nothing is sent anywhere.</p>
+<div class="chk">
+<div>
+<label for="json" class="lbl">Option chain response (JSON)</label>
+<textarea id="json" spellcheck="false" placeholder='{"chain": {"atm": ..., "cp": ..., "ce": [...], "pe": [...]}}'></textarea>
+<div class="btns"><button class="btn" id="run" type="button">Calculate straddle</button><button class="btn ghost" id="sample" type="button">Load synthetic sample</button><button class="btn ghost" id="clear" type="button">Clear</button></div>
+<p class="small">The synthetic sample is made-up data in the response's shape, not real market data.</p>
+</div>
+<div class="result" aria-live="polite">
+<div class="lbl">ATM straddle (call + put)</div>
+<div class="big" id="straddle">–</div>
+<div class="lbl" id="sub">Paste a response and press Calculate.</div>
+<div class="rows" id="rows"></div>
+</div>
+</div>
+</div></section>
+
+<style>
+footer{border-top:1px solid var(--line);padding:28px 0 40px;color:var(--mute);font-size:14px}
+footer ul{margin:6px 0 0;padding-left:20px}
+</style>
+<footer><div class="wrap">
+<strong>About this prototype.</strong> It shows the structure proposed in Part 3 of my assessment. The request shapes, field names and login steps come from Nubra's REST v3 docs as of 3 Dec 2026, with the Step 1.2 JSON corrected to be valid. Three items are shown as "confirm with Nubra" because the docs don't settle them:
+<ul><li>where and how <code>client_id</code> is sent;</li><li>how to find the nearest expiry, and what happens when <code>expiry</code> is omitted;</li><li>the units and scaling of option chain fields.</li></ul>
+</div></footer>
+
+<script>
+{
+const SCALE = 100;
+const SAMPLE = {"_note":"SYNTHETIC sample: made-up values, not real market data.","chain":{"asset":"NIFTY","exchange":"NSE","expiry":"20991231","atm":2400000,"cp":2401025,"all_expiries":["20991231"],"ce":[{"symbol":"SAMPLE23950CE","sp":2395000,"ltp":18450},{"symbol":"SAMPLE24000CE","sp":2400000,"ltp":15500},{"symbol":"SAMPLE24050CE","sp":2405000,"ltp":12900}],"pe":[{"symbol":"SAMPLE23950PE","sp":2395000,"ltp":11975},{"symbol":"SAMPLE24000PE","sp":2400000,"ltp":14025},{"symbol":"SAMPLE24050PE","sp":2405000,"ltp":16550}]},"exchange":"NSE","message":"option chains"};
+const $ = id => document.getElementById(id);
+const fmt = (v, d) => (v / SCALE).toLocaleString("en-IN", {minimumFractionDigits: d, maximumFractionDigits: d});
+
+function row(label, value) {
+  const div = document.createElement("div");
+  const a = document.createElement("span"); a.textContent = label;
+  const b = document.createElement("span"); b.textContent = value;
+  div.append(a, b); return div;
+}
+
+function compute(data) {
+  const chain = data && data.chain;
+  if (!chain) throw new Error("No \"chain\" object found at the top level.");
+  for (const k of ["atm", "cp", "ce", "pe"]) if (!(k in chain)) throw new Error("chain." + k + " is missing.");
+  if (!Array.isArray(chain.ce) || !Array.isArray(chain.pe)) throw new Error("chain.ce and chain.pe must be lists.");
+  const atm = chain.atm;
+  const call = chain.ce.find(r => r && r.sp === atm);
+  const put = chain.pe.find(r => r && r.sp === atm);
+  if (!call || !put) throw new Error("No call and put rows with sp equal to chain.atm (" + atm + ").");
+  if (typeof call.ltp !== "number" || typeof put.ltp !== "number") throw new Error("The ATM call or put has no last traded price.");
+  const strikes = chain.ce.map(r => r && r.sp).filter(v => typeof v === "number");
+  const nearest = strikes.reduce((b, s) => (Math.abs(s - chain.cp) < Math.abs(b - chain.cp) || (Math.abs(s - chain.cp) === Math.abs(b - chain.cp) && s < b)) ? s : b, strikes[0]);
+  return {expiry: chain.expiry, cp: chain.cp, atm, call, put, straddle: call.ltp + put.ltp, nearest};
+}
+
+function show() {
+  const rows = $("rows"); rows.replaceChildren();
+  let r;
+  try { r = compute(JSON.parse($("json").value)); }
+  catch (e) {
+    $("straddle").textContent = "–";
+    $("sub").className = "err";
+    $("sub").textContent = e instanceof SyntaxError ? "That isn't valid JSON: " + e.message : e.message;
+    return;
+  }
+  $("straddle").textContent = "₹" + fmt(r.straddle, 2);
+  $("sub").className = "lbl";
+  $("sub").textContent = "Raw " + r.straddle + " ÷ " + SCALE + (r.expiry ? " · expiry " + r.expiry : "");
+  rows.append(
+    row("NIFTY (cp)", fmt(r.cp, 2) + "  (raw " + r.cp + ")"),
+    row("ATM strike (atm)", fmt(r.atm, 0) + "  (raw " + r.atm + ")"),
+    row("ATM call ltp" + (r.call.symbol ? " · " + r.call.symbol : ""), "₹" + fmt(r.call.ltp, 2) + "  (raw " + r.call.ltp + ")"),
+    row("ATM put ltp" + (r.put.symbol ? " · " + r.put.symbol : ""), "₹" + fmt(r.put.ltp, 2) + "  (raw " + r.put.ltp + ")"),
+    row("Cross-check: strike nearest cp", fmt(r.nearest, 0) + (r.nearest === r.atm ? "  matches atm" : "  differs from atm, check before relying on it"))
+  );
+}
+
+$("run").addEventListener("click", show);
+$("sample").addEventListener("click", () => { $("json").value = JSON.stringify(SAMPLE, null, 2); show(); });
+$("clear").addEventListener("click", () => { $("json").value = ""; $("rows").replaceChildren(); $("straddle").textContent = "–"; $("sub").className = "lbl"; $("sub").textContent = "Paste a response and press Calculate."; });
+
+for (const box of document.querySelectorAll(".codebox")) {
+  const btn = document.createElement("button");
+  btn.type = "button"; btn.className = "copy"; btn.textContent = "Copy";
+  btn.addEventListener("click", async () => {
+    try { await navigator.clipboard.writeText(box.querySelector("code").textContent); btn.textContent = "Copied"; }
+    catch (e) { btn.textContent = "Select and copy"; }
+    setTimeout(() => { btn.textContent = "Copy"; }, 1600);
+  });
+  box.append(btn);
+}
+}
+</script>
+</body>
+</html>

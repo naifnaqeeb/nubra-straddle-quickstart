@@ -1,0 +1,23 @@
+{
+  "_note": "SYNTHETIC sample for tests. Made-up values in the shape of a Nubra REST v3 option chain response. Not real market data.",
+  "chain": {
+    "asset": "NIFTY",
+    "exchange": "NSE",
+    "expiry": "20991231",
+    "atm": 2400000,
+    "cp": 2401025,
+    "all_expiries": ["20991231"],
+    "ce": [
+      {"symbol": "SAMPLE23950CE", "sp": 2395000, "ls": 65, "ltp": 18450, "ts": 4102444800000000000},
+      {"symbol": "SAMPLE24000CE", "sp": 2400000, "ls": 65, "ltp": 15500, "ts": 4102444800000000000},
+      {"symbol": "SAMPLE24050CE", "sp": 2405000, "ls": 65, "ltp": 12900, "ts": 4102444800000000000}
+    ],
+    "pe": [
+      {"symbol": "SAMPLE23950PE", "sp": 2395000, "ls": 65, "ltp": 11975, "ts": 4102444800000000000},
+      {"symbol": "SAMPLE24000PE", "sp": 2400000, "ls": 65, "ltp": 14025, "ts": 4102444800000000000},
+      {"symbol": "SAMPLE24050PE", "sp": 2405000, "ls": 65, "ltp": 16550, "ts": 4102444800000000000}
+    ]
+  },
+  "exchange": "NSE",
+  "message": "option chains"
+}
